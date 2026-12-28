@@ -1,4 +1,5 @@
 #include "wled.h"
+#include "../usermods/PCA9685/usermod_pca9685.h"
 /*
  * This v1 usermod file allows you to add own functionality to WLED more easily
  * See: https://github.com/wled-dev/WLED/wiki/Add-own-functionality
