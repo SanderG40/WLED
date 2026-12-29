@@ -48,16 +48,15 @@ class PCA9685Usermod : public Usermod {
 
       Wire.begin(i2c_sda, i2c_scl);
       Wire.setClock(100000);
-      Wire.setTimeout(10); // Voorkomt ESP8266 Watchdog-crash als I2C niet reageert
 
       Wire.beginTransmission(addr);
       if (Wire.endTransmission() != 0) return;
 
-      if (!writeReg(0x00, 0x10)) return; // Slaapstand
-      if (!writeReg(0xFE, 0x05)) return; // ~1000 Hz PWM
-      if (!writeReg(0x00, 0x20)) return; // Wakker + Auto-Increment
+      if (!writeReg(0x00, 0x10)) return;
+      if (!writeReg(0xFE, 0x05)) return;
+      if (!writeReg(0x00, 0x20)) return;
       delayMicroseconds(600);
-      writeReg(0x01, 0x04);              // Totem-pole uitgang
+      writeReg(0x01, 0x04);
       initDone = true;
       firstRun = true;
     }
