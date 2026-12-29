@@ -5,79 +5,109 @@ class PCA9685Usermod : public Usermod {
   private:
     const uint8_t addr = 0x40;
     bool initDone = false;
+    bool firstRun = true;
     unsigned long lastUpdate = 0;
+    uint16_t lastPwm[12] = {0};
 
-    void writeReg(uint8_t reg, uint8_t val) {
+    bool writeReg(uint8_t reg, uint8_t val) {
       Wire.beginTransmission(addr);
       Wire.write(reg);
       Wire.write(val);
-      Wire.endTransmission();
-    }
-
-    void setChannelPWM(uint8_t ch, uint16_t val) {
-      if (val > 4095) val = 4095;
-      Wire.beginTransmission(addr);
-      Wire.write(0x06 + 4 * ch);
-      Wire.write(0);
-      Wire.write(0);
-      Wire.write(val & 0xFF);
-      Wire.write((val >> 8) & 0xFF);
-      Wire.endTransmission();
+      return (Wire.endTransmission() == 0);
     }
 
     uint16_t toPWM(uint8_t colorVal, uint8_t bri) {
       if (bri == 0 || colorVal == 0) return 0;
       uint32_t scaled = ((uint32_t)colorVal * bri) / 255;
-      return map(scaled, 0, 255, 0, 4095);
+      if (scaled >= 255) return 4096;
+      return (scaled * 4095) / 255;
+    }
+
+    void writeChannelBytes(uint16_t val) {
+      if (val == 0) {
+        Wire.write(0x00);
+        Wire.write(0x00);
+        Wire.write(0x00);
+        Wire.write(0x10);
+      } else if (val >= 4096) {
+        Wire.write(0x00);
+        Wire.write(0x10);
+        Wire.write(0x00);
+        Wire.write(0x00);
+      } else {
+        Wire.write(0x00);
+        Wire.write(0x00);
+        Wire.write(val & 0xFF);
+        Wire.write((val >> 8) & 0x0F);
+      }
     }
 
   public:
-    void setup() {
+    void setup() override {
       if (i2c_sda < 0 || i2c_scl < 0) return;
 
       Wire.begin(i2c_sda, i2c_scl);
+      Wire.setClock(100000);
+      Wire.setTimeout(10); // Voorkomt ESP8266 Watchdog-crash als I2C niet reageert
+
       Wire.beginTransmission(addr);
       if (Wire.endTransmission() != 0) return;
 
-      // Zet PCA9685 in slaapstand om 1000 Hz PWM-frequentie in te stellen
-      writeReg(0x00, 0x10);
-      writeReg(0xFE, 0x05); // ~1000 Hz prescale (25MHz / (4096 * 1000) - 1)
-      writeReg(0x00, 0x20); // Wakker maken met Auto-Increment aan
-      delay(5);
+      if (!writeReg(0x00, 0x10)) return; // Slaapstand
+      if (!writeReg(0xFE, 0x05)) return; // ~1000 Hz PWM
+      if (!writeReg(0x00, 0x20)) return; // Wakker + Auto-Increment
+      delayMicroseconds(600);
+      writeReg(0x01, 0x04);              // Totem-pole uitgang
       initDone = true;
+      firstRun = true;
     }
 
-    void loop() {
+    void loop() override {
       if (!initDone) return;
-      if (millis() - lastUpdate < 20) return;
+      if (millis() - lastUpdate < 30) return;
       lastUpdate = millis();
 
       uint8_t bri = strip.getBrightness();
       uint16_t totalLeds = strip.getLengthTotal();
+      uint16_t newPwm[12] = {0};
+      bool changed = firstRun;
 
       for (uint8_t led = 0; led < 4; led++) {
         uint8_t baseCh = led * 3;
-        uint16_t pwmR = 0, pwmG = 0, pwmB = 0;
-
         if (bri > 0 && led < totalLeds) {
           uint32_t color = strip.getPixelColor(led);
-          uint8_t r = (color >> 16) & 0xFF;
-          uint8_t g = (color >> 8) & 0xFF;
-          uint8_t b = color & 0xFF;
-
-          pwmR = toPWM(r, bri);
-          pwmG = toPWM(g, bri);
-          pwmB = toPWM(b, bri);
+          newPwm[baseCh + 0] = toPWM((color >> 16) & 0xFF, bri);
+          newPwm[baseCh + 1] = toPWM((color >> 8) & 0xFF, bri);
+          newPwm[baseCh + 2] = toPWM(color & 0xFF, bri);
         }
-
-        setChannelPWM(baseCh + 0, pwmR);
-        setChannelPWM(baseCh + 1, pwmG);
-        setChannelPWM(baseCh + 2, pwmB);
+        for (uint8_t c = 0; c < 3; c++) {
+          if (newPwm[baseCh + c] != lastPwm[baseCh + c]) {
+            lastPwm[baseCh + c] = newPwm[baseCh + c];
+            changed = true;
+          }
+        }
       }
+
+      if (!changed) return;
+      firstRun = false;
+
+      Wire.beginTransmission(addr);
+      Wire.write(0x06);
+      for (uint8_t ch = 0; ch < 6; ch++) {
+        writeChannelBytes(newPwm[ch]);
+      }
+      if (Wire.endTransmission() != 0) return;
+
+      Wire.beginTransmission(addr);
+      Wire.write(0x06 + 24);
+      for (uint8_t ch = 6; ch < 12; ch++) {
+        writeChannelBytes(newPwm[ch]);
+      }
+      Wire.endTransmission();
     }
 
-    uint16_t getId() {
-      return USERMOD_ID_EXAMPLE;
+    uint16_t getId() override {
+      return 99;
     }
 };
 
