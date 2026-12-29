@@ -1,0 +1,8 @@
+{
+  "name": "PCA9685",
+  "version": "1.0.0",
+  "build": {
+    "libArchive": false
+  },
+  "dependencies": {}
+}
