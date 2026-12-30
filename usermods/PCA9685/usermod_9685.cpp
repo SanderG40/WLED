@@ -3,13 +3,13 @@
 
 class PCA9685Usermod : public Usermod {
   private:
-    const uint8_t addr = 0x40;
+    uint8_t foundAddr = 0;
     bool initDone = false;
     bool firstRun = true;
     unsigned long lastUpdate = 0;
     uint16_t lastPwm[12] = {0};
 
-    bool writeReg(uint8_t reg, uint8_t val) {
+    bool writeReg(uint8_t addr, uint8_t reg, uint8_t val) {
       Wire.beginTransmission(addr);
       Wire.write(reg);
       Wire.write(val);
@@ -44,26 +44,34 @@ class PCA9685Usermod : public Usermod {
 
   public:
     void setup() override {
+      WiFi.setSleepMode(WIFI_NONE_SLEEP);
       if (i2c_sda < 0 || i2c_scl < 0) return;
 
-      // WLED 16 start I2C zelf al; zet alleen de snelheid hoger (PCA9685 ondersteunt tot 1000 kHz)
-      Wire.setClock(400000);
+      Wire.begin(i2c_sda, i2c_scl);
+      Wire.setClock(100000);
 
-      Wire.beginTransmission(addr);
-      if (Wire.endTransmission() != 0) return;
+      for (uint8_t a = 0x40; a <= 0x47; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) {
+          foundAddr = a;
+          break;
+        }
+      }
 
-      if (!writeReg(0x00, 0x10)) return;
-      if (!writeReg(0xFE, 0x05)) return;
-      if (!writeReg(0x00, 0x20)) return;
+      if (foundAddr == 0) return;
+
+      if (!writeReg(foundAddr, 0x00, 0x10)) return;
+      if (!writeReg(foundAddr, 0xFE, 0x05)) return;
+      if (!writeReg(foundAddr, 0x00, 0x20)) return;
       delayMicroseconds(600);
-      writeReg(0x01, 0x04);
+      writeReg(foundAddr, 0x01, 0x04);
       initDone = true;
       firstRun = true;
     }
 
     void loop() override {
       if (!initDone) return;
-      if (millis() - lastUpdate < 60) return; // ~16x per seconde, spaart ESP8266 Wi-Fi
+      if (millis() - lastUpdate < 60) return;
       lastUpdate = millis();
 
       uint8_t bri = strip.getBrightness();
@@ -90,21 +98,39 @@ class PCA9685Usermod : public Usermod {
       if (!changed) return;
       firstRun = false;
 
-      Wire.beginTransmission(addr);
+      Wire.beginTransmission(foundAddr);
       Wire.write(0x06);
       for (uint8_t ch = 0; ch < 6; ch++) {
         writeChannelBytes(newPwm[ch]);
       }
-      if (Wire.endTransmission() != 0) return;
+      if (Wire.endTransmission() != 0) {
+        initDone = false;
+        return;
+      }
 
-      yield(); // Geef ESP8266 Wi-Fi tussendoor voorrang
+      yield();
 
-      Wire.beginTransmission(addr);
+      Wire.beginTransmission(foundAddr);
       Wire.write(0x06 + 24);
       for (uint8_t ch = 6; ch < 12; ch++) {
         writeChannelBytes(newPwm[ch]);
       }
-      Wire.endTransmission();
+      if (Wire.endTransmission() != 0) {
+        initDone = false;
+      }
+    }
+
+    void addToJsonInfo(JsonObject& root) override {
+      JsonObject user = root["u"];
+      if (user.isNull()) user = root["u"].to<JsonObject>();
+      JsonArray infoArr = user["PCA9685"].to<JsonArray>();
+      if (foundAddr > 0) {
+        char buf[24];
+        snprintf(buf, sizeof(buf), "OK (0x%02X)", foundAddr);
+        infoArr.add(buf);
+      } else {
+        infoArr.add("Niet gevonden!");
+      }
     }
 
     uint16_t getId() override {
