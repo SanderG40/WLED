@@ -253,7 +253,8 @@ void registerUsermods()
    * \/ \/ \/
    */
   //UsermodManager::add(new MyExampleUsermod());
-
+  usermods.add(new PCA9685Usermod());
+  
   #ifdef USERMOD_BATTERY
   UsermodManager::add(new UsermodBattery());
   #endif
