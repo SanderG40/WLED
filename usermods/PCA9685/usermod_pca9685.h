@@ -46,7 +46,9 @@ class PCA9685Usermod : public Usermod {
 
   public:
     void setup() override {
+      #ifdef ARDUINO_ARCH_ESP8266
       WiFi.setSleepMode(WIFI_NONE_SLEEP);
+      #endif
       if (i2c_sda < 0 || i2c_scl < 0) return;
 
       Wire.begin(i2c_sda, i2c_scl);
