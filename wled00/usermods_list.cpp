@@ -1,4 +1,7 @@
 #include "wled.h"
+
+#include "../usermods/PCA9685/usermod_pca9685.h"
+
 /*
  * Register your v2 usermods here!
  *   (for v1 usermods using just usermod.cpp, you can ignore this file)
