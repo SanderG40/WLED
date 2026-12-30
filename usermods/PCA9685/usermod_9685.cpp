@@ -46,8 +46,8 @@ class PCA9685Usermod : public Usermod {
     void setup() override {
       if (i2c_sda < 0 || i2c_scl < 0) return;
 
-      Wire.begin(i2c_sda, i2c_scl);
-      Wire.setClock(100000);
+      // WLED 16 start I2C zelf al; zet alleen de snelheid hoger (PCA9685 ondersteunt tot 1000 kHz)
+      Wire.setClock(400000);
 
       Wire.beginTransmission(addr);
       if (Wire.endTransmission() != 0) return;
@@ -63,7 +63,7 @@ class PCA9685Usermod : public Usermod {
 
     void loop() override {
       if (!initDone) return;
-      if (millis() - lastUpdate < 30) return;
+      if (millis() - lastUpdate < 60) return; // ~16x per seconde, spaart ESP8266 Wi-Fi
       lastUpdate = millis();
 
       uint8_t bri = strip.getBrightness();
@@ -96,6 +96,8 @@ class PCA9685Usermod : public Usermod {
         writeChannelBytes(newPwm[ch]);
       }
       if (Wire.endTransmission() != 0) return;
+
+      yield(); // Geef ESP8266 Wi-Fi tussendoor voorrang
 
       Wire.beginTransmission(addr);
       Wire.write(0x06 + 24);
