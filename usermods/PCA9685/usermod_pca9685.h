@@ -8,7 +8,7 @@ class PCA9685Usermod : public Usermod {
     bool initDone = false;
     bool firstRun = true;
     unsigned long lastUpdate = 0;
-    uint16_t lastPwm[12] = {0};
+    uint16_t lastPwm[16] = {0};
 
     bool writeReg(uint8_t reg, uint8_t val) {
       Wire.beginTransmission(0x40);
@@ -72,7 +72,7 @@ class PCA9685Usermod : public Usermod {
       bool changed = firstRun;
 
       for (uint8_t led = 0; led < 4; led++) {
-        uint8_t baseCh = led * 3;
+        uint8_t baseCh = led * 4; // Elk blokje van 4 kanalen: 0, 4, 8, 12
         uint16_t r = 0, g = 0, b = 0;
 
         if (bri > 0 && led < totalLeds) {
@@ -93,26 +93,36 @@ class PCA9685Usermod : public Usermod {
       if (!changed) return;
       firstRun = false;
 
+      // Blokje 1 & 2 (kanalen 0 t/m 7 -> 32 bytes payload; gesplitst in 2x4 voor ruime Wire-buffer)
       Wire.beginTransmission(0x40);
       Wire.write(0x06);
-      for (uint8_t ch = 0; ch < 6; ch++) {
+      for (uint8_t ch = 0; ch < 4; ch++) {
         writeChannelBytes(lastPwm[ch]);
       }
-      if (Wire.endTransmission() != 0) {
-        initDone = false;
-        return;
+      if (Wire.endTransmission() != 0) { initDone = false; return; }
+
+      Wire.beginTransmission(0x40);
+      Wire.write(0x06 + 16);
+      for (uint8_t ch = 4; ch < 8; ch++) {
+        writeChannelBytes(lastPwm[ch]);
       }
+      if (Wire.endTransmission() != 0) { initDone = false; return; }
 
       yield();
 
       Wire.beginTransmission(0x40);
-      Wire.write(0x06 + 24);
-      for (uint8_t ch = 6; ch < 12; ch++) {
+      Wire.write(0x06 + 32);
+      for (uint8_t ch = 8; ch < 12; ch++) {
         writeChannelBytes(lastPwm[ch]);
       }
-      if (Wire.endTransmission() != 0) {
-        initDone = false;
+      if (Wire.endTransmission() != 0) { initDone = false; return; }
+
+      Wire.beginTransmission(0x40);
+      Wire.write(0x06 + 48);
+      for (uint8_t ch = 12; ch < 16; ch++) {
+        writeChannelBytes(lastPwm[ch]);
       }
+      if (Wire.endTransmission() != 0) { initDone = false; }
     }
 
     uint16_t getId() override {
