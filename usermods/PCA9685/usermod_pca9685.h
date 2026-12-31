@@ -8,7 +8,7 @@ class PCA9685Usermod : public Usermod {
     bool initDone = false;
     bool firstRun = true;
     unsigned long lastUpdate = 0;
-    uint16_t lastPwm[12] = {0};
+    uint16_t lastPwm[16] = {0};
 
     bool writeReg(uint8_t reg, uint8_t val) {
       Wire.beginTransmission(0x40);
