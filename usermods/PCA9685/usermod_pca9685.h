@@ -72,7 +72,7 @@ class PCA9685Usermod : public Usermod {
       bool changed = firstRun;
 
       for (uint8_t led = 0; led < 4; led++) {
-        uint8_t baseCh = led * 3; // Aaneengesloten kanalen: 0-2, 3-5, 6-8, 9-11
+        uint8_t baseCh = led * 4; // Aaneengesloten kanalen: 0-2, 3-5, 6-8, 9-11
         uint16_t r = 0, g = 0, b = 0;
 
         if (bri > 0 && led < totalLeds) {
