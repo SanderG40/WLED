@@ -8,7 +8,7 @@ class PCA9685Usermod : public Usermod {
     bool initDone = false;
     bool firstRun = true;
     unsigned long lastUpdate = 0;
-    uint16_t lastPwm[16] = {0}; // 16 vakjes (0 t/m 15) zodat led * 4 nooit buiten het geheugen schrijft!
+    uint16_t lastPwm[16] = {0};
 
     bool writeReg(uint8_t reg, uint8_t val) {
       Wire.beginTransmission(0x40);
@@ -64,7 +64,7 @@ class PCA9685Usermod : public Usermod {
 
     void loop() override {
       if (!initDone) return;
-      if (millis() - lastUpdate < 60) return;
+      if (millis() - lastUpdate < 80) return;
       lastUpdate = millis();
 
       uint8_t bri = strip.getBrightness();
@@ -72,7 +72,7 @@ class PCA9685Usermod : public Usermod {
       bool changed = firstRun;
 
       for (uint8_t led = 0; led < 4; led++) {
-        uint8_t baseCh = led * 4; // Kanalen: 0-2, 4-6, 8-10, 12-14
+        uint8_t baseCh = led * 4;
         uint16_t r = 0, g = 0, b = 0;
 
         if (bri > 0 && led < totalLeds) {
@@ -82,7 +82,6 @@ class PCA9685Usermod : public Usermod {
           b = toPWM(color & 0xFF, bri);
         }
 
-        // Pinvolgorde op jouw RGB-leds: Rood (0), Blauw (1), Groen (2)
         if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 1] || g != lastPwm[baseCh + 2]) {
           lastPwm[baseCh + 0] = r;
           lastPwm[baseCh + 1] = b;
@@ -94,19 +93,14 @@ class PCA9685Usermod : public Usermod {
       if (!changed) return;
       firstRun = false;
 
-      // Stuur alle 16 kanalen (0 t/m 15) in 4 kleine pakketjes van 4 kanalen
-      for (uint8_t block = 0; block < 4; block++) {
-        uint8_t startCh = block * 4;
-        Wire.beginTransmission(0x40);
-        Wire.write(0x06 + (startCh * 4));
-        for (uint8_t ch = startCh; ch < startCh + 4; ch++) {
-          writeChannelBytes(lastPwm[ch]);
-        }
-        if (Wire.endTransmission() != 0) {
-          initDone = false;
-          return;
-        }
-        yield();
+      // Alle 16 kanalen (65 bytes) in één enkel pakket versturen (ESP8266 Wire-buffer is 128 bytes)
+      Wire.beginTransmission(0x40);
+      Wire.write(0x06);
+      for (uint8_t ch = 0; ch < 16; ch++) {
+        writeChannelBytes(lastPwm[ch]);
+      }
+      if (Wire.endTransmission() != 0) {
+        initDone = false;
       }
     }
 
