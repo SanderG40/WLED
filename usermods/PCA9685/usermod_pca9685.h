@@ -124,19 +124,6 @@ class PCA9685Usermod : public Usermod {
       }
     }
 
-    void addToJsonInfo(JsonObject& root) override {
-      JsonObject user = root["u"];
-      if (user.isNull()) user = root.createNestedObject("u");
-      JsonArray infoArr = user.createNestedArray("PCA9685");
-      if (foundAddr > 0) {
-        char buf[24];
-        snprintf(buf, sizeof(buf), "OK (0x%02X)", foundAddr);
-        infoArr.add(buf);
-      } else {
-        infoArr.add("Niet gevonden!");
-      }
-    }
-
     uint16_t getId() override {
       return 99;
     }
