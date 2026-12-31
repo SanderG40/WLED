@@ -43,16 +43,7 @@ class PCA9685Usermod : public Usermod {
       }
     }
 
-  public:
-    void setup() override {
-      #ifdef ARDUINO_ARCH_ESP8266
-      WiFi.setSleepMode(WIFI_NONE_SLEEP);
-      #endif
-      if (i2c_sda < 0 || i2c_scl < 0) return;
-
-      Wire.begin(i2c_sda, i2c_scl);
-      Wire.setClock(100000);
-
+    void initPCA() {
       if (!writeReg(0x00, 0x10)) return;
       if (!writeReg(0xFE, 0x05)) return;
       if (!writeReg(0x00, 0x20)) return;
@@ -62,10 +53,27 @@ class PCA9685Usermod : public Usermod {
       firstRun = true;
     }
 
+  public:
+    void setup() override {
+      #ifdef ARDUINO_ARCH_ESP8266
+      WiFi.setSleepMode(WIFI_NONE_SLEEP);
+      #endif
+      if (i2c_sda < 0 || i2c_scl < 0) return;
+
+      Wire.begin(i2c_sda, i2c_scl);
+      Wire.setClock(100000);
+      initPCA();
+    }
+
     void loop() override {
-      if (!initDone) return;
+      if (i2c_sda < 0 || i2c_scl < 0) return;
       if (millis() - lastUpdate < 80) return;
       lastUpdate = millis();
+
+      if (!initDone) {
+        initPCA();
+        if (!initDone) return;
+      }
 
       uint8_t bri = strip.getBrightness();
       uint16_t totalLeds = strip.getLengthTotal();
@@ -91,15 +99,15 @@ class PCA9685Usermod : public Usermod {
       }
 
       if (!changed) return;
-      firstRun = false;
 
-      // Alle 16 kanalen (65 bytes) in één enkel pakket versturen (ESP8266 Wire-buffer is 128 bytes)
       Wire.beginTransmission(0x40);
       Wire.write(0x06);
       for (uint8_t ch = 0; ch < 16; ch++) {
         writeChannelBytes(lastPwm[ch]);
       }
-      if (Wire.endTransmission() != 0) {
+      if (Wire.endTransmission() == 0) {
+        firstRun = false;
+      } else {
         initDone = false;
       }
     }
