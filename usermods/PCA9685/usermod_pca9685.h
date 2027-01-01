@@ -87,9 +87,9 @@ class PCA9685Usermod : public Usermod {
         // +0 = Rood, +1 = leeg, +2 = Blauw, +3 = Groen
         if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 2] || g != lastPwm[baseCh + 3]) {
           lastPwm[baseCh + 0] = r;
-          lastPwm[baseCh + 1] = 0;
-          lastPwm[baseCh + 2] = g;
-          lastPwm[baseCh + 3] = b;
+          lastPwm[baseCh + 1] = g;
+          lastPwm[baseCh + 2] = b;
+          lastPwm[baseCh + 3] = 0;
           changed = true;
         }
       }
