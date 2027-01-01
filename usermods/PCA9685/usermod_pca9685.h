@@ -6,9 +6,8 @@
 class PCA9685Usermod : public Usermod {
   private:
     bool initDone = false;
-    bool firstRun = true;
     unsigned long lastUpdate = 0;
-    uint16_t lastPwm[16] = {0};
+    uint16_t lastPwm[16];
 
     bool writeReg(uint8_t reg, uint8_t val) {
       Wire.beginTransmission(0x40);
@@ -20,31 +19,24 @@ class PCA9685Usermod : public Usermod {
     uint16_t toPWM(uint8_t colorVal, uint8_t bri) {
       if (bri == 0 || colorVal == 0) return 0;
       uint32_t scaled = ((uint32_t)colorVal * bri) / 255;
-      return (scaled * 3200) / 255; // Max ~80% PWM: voorkomt spanningsdip/crash
+      return (scaled * 3200) / 255;
     }
 
     void writeChannelBytes(uint16_t val) {
-      if (val == 0) {
-        Wire.write(0x00);
-        Wire.write(0x00);
-        Wire.write(0x00);
-        Wire.write(0x10); // Full-OFF bit
-      } else {
-        Wire.write(0x00);
-        Wire.write(0x00);
-        Wire.write(val & 0xFF);
-        Wire.write((val >> 8) & 0x0F);
-      }
+      Wire.write(0x00);
+      Wire.write(0x00);
+      Wire.write(val & 0xFF);
+      Wire.write((val >> 8) & 0x0F);
     }
 
     void initPCA() {
-      if (!writeReg(0x00, 0x10)) return;
-      if (!writeReg(0xFE, 0x05)) return;
-      if (!writeReg(0x00, 0x20)) return;
+      if (!writeReg(0x00, 0x10)) return; // Slaapstand
+      if (!writeReg(0xFE, 0x05)) return; // ~1000 Hz PWM
+      if (!writeReg(0x00, 0x20)) return; // Wakker + Auto-Increment
       delayMicroseconds(600);
-      writeReg(0x01, 0x04);
+      if (!writeReg(0x01, 0x0C)) return; // Totem-pole + OUTCHG (alle kanalen tegelijk updaten bij STOP)
+      memset(lastPwm, 0xFF, sizeof(lastPwm)); // Forceert altijd een volledige verversing na herstel
       initDone = true;
-      firstRun = true;
     }
 
   public:
@@ -65,13 +57,15 @@ class PCA9685Usermod : public Usermod {
       lastUpdate = millis();
 
       if (!initDone) {
+        Wire.begin(i2c_sda, i2c_scl);
+        Wire.setClock(100000);
         initPCA();
         if (!initDone) return;
       }
 
       uint8_t bri = strip.getBrightness();
       uint16_t totalLeds = strip.getLengthTotal();
-      bool changed = firstRun;
+      bool changed = false;
 
       for (uint8_t led = 0; led < 4; led++) {
         uint8_t baseCh = led * 4;
@@ -84,8 +78,8 @@ class PCA9685Usermod : public Usermod {
           b = toPWM(color & 0xFF, bri);
         }
 
-        // +0 = Rood, +1 = leeg, +2 = Blauw, +3 = Groen
-        if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 2] || g != lastPwm[baseCh + 3]) {
+        // Volgorde: Rood (+0), Groen (+1), Blauw (+2), Leeg (+3)
+        if (r != lastPwm[baseCh + 0] || g != lastPwm[baseCh + 1] || b != lastPwm[baseCh + 2] || lastPwm[baseCh + 3] != 0) {
           lastPwm[baseCh + 0] = r;
           lastPwm[baseCh + 1] = g;
           lastPwm[baseCh + 2] = b;
@@ -101,9 +95,7 @@ class PCA9685Usermod : public Usermod {
       for (uint8_t ch = 0; ch < 16; ch++) {
         writeChannelBytes(lastPwm[ch]);
       }
-      if (Wire.endTransmission() == 0) {
-        firstRun = false;
-      } else {
+      if (Wire.endTransmission() != 0) {
         initDone = false;
       }
     }
