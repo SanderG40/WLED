@@ -90,6 +90,7 @@ class PCA9685Usermod : public Usermod {
           b = toPWM(color & 0xFF, bri);
         }
 
+        // Rood (+0), Blauw (+1), Groen (+2)
         if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 1] || g != lastPwm[baseCh + 2]) {
           lastPwm[baseCh + 0] = r;
           lastPwm[baseCh + 1] = b;
