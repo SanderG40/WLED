@@ -20,8 +20,7 @@ class PCA9685Usermod : public Usermod {
     uint16_t toPWM(uint8_t colorVal, uint8_t bri) {
       if (bri == 0 || colorVal == 0) return 0;
       uint32_t scaled = ((uint32_t)colorVal * bri) / 255;
-      if (scaled >= 255) return 4096;
-      return (scaled * 4095) / 255;
+      return (scaled * 3200) / 255; // Max ~80% PWM: voorkomt spanningsdip/crash
     }
 
     void writeChannelBytes(uint16_t val) {
@@ -29,12 +28,7 @@ class PCA9685Usermod : public Usermod {
         Wire.write(0x00);
         Wire.write(0x00);
         Wire.write(0x00);
-        Wire.write(0x10);
-      } else if (val >= 4096) {
-        Wire.write(0x00);
-        Wire.write(0x10);
-        Wire.write(0x00);
-        Wire.write(0x00);
+        Wire.write(0x10); // Full-OFF bit
       } else {
         Wire.write(0x00);
         Wire.write(0x00);
@@ -90,11 +84,12 @@ class PCA9685Usermod : public Usermod {
           b = toPWM(color & 0xFF, bri);
         }
 
-        // Rood (+0), Blauw (+1), Groen (+2)
-        if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 1] || g != lastPwm[baseCh + 2]) {
+        // +0 = Rood, +1 = leeg, +2 = Blauw, +3 = Groen
+        if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 2] || g != lastPwm[baseCh + 3]) {
           lastPwm[baseCh + 0] = r;
-          lastPwm[baseCh + 1] = b;
-          lastPwm[baseCh + 2] = g;
+          lastPwm[baseCh + 1] = 0;
+          lastPwm[baseCh + 2] = b;
+          lastPwm[baseCh + 3] = g;
           changed = true;
         }
       }
