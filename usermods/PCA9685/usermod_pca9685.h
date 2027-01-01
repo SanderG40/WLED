@@ -88,8 +88,8 @@ class PCA9685Usermod : public Usermod {
         if (r != lastPwm[baseCh + 0] || b != lastPwm[baseCh + 2] || g != lastPwm[baseCh + 3]) {
           lastPwm[baseCh + 0] = r;
           lastPwm[baseCh + 1] = 0;
-          lastPwm[baseCh + 2] = b;
-          lastPwm[baseCh + 3] = g;
+          lastPwm[baseCh + 2] = g;
+          lastPwm[baseCh + 3] = b;
           changed = true;
         }
       }
