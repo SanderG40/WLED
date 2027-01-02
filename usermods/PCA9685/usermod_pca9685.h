@@ -29,14 +29,15 @@ class PCA9685Usermod : public Usermod {
       Wire.write((val >> 8) & 0x0F);
     }
 
-    void initPCA() {
-      if (!writeReg(0x00, 0x10)) return; // Slaapstand
-      if (!writeReg(0xFE, 0x05)) return; // ~1000 Hz PWM
-      if (!writeReg(0x00, 0x20)) return; // Wakker + Auto-Increment
+    bool initPCA() {
+      if (!writeReg(0x00, 0x10)) return false; // Slaapstand
+      if (!writeReg(0xFE, 0x05)) return false; // ~1000 Hz PWM
+      if (!writeReg(0x00, 0x20)) return false; // Wakker + Auto-Increment
       delayMicroseconds(600);
-      if (!writeReg(0x01, 0x0C)) return; // Totem-pole + OUTCHG (alle kanalen tegelijk updaten bij STOP)
-      memset(lastPwm, 0xFF, sizeof(lastPwm)); // Forceert altijd een volledige verversing na herstel
+      if (!writeReg(0x01, 0x04)) return false; // Standaard totem-pole (voorkomt gelijktijdige MOSFET-schakelpiek)
+      memset(lastPwm, 0xFF, sizeof(lastPwm));
       initDone = true;
+      return true;
     }
 
   public:
@@ -53,14 +54,11 @@ class PCA9685Usermod : public Usermod {
 
     void loop() override {
       if (i2c_sda < 0 || i2c_scl < 0) return;
-      if (millis() - lastUpdate < 80) return;
+      if (millis() - lastUpdate < 100) return;
       lastUpdate = millis();
 
       if (!initDone) {
-        Wire.begin(i2c_sda, i2c_scl);
-        Wire.setClock(100000);
-        initPCA();
-        if (!initDone) return;
+        if (!initPCA()) return;
       }
 
       uint8_t bri = strip.getBrightness();
